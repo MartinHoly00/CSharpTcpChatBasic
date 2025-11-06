@@ -11,6 +11,13 @@ namespace Server
     {
         private readonly TcpListener _listener;
         private readonly ConcurrentDictionary<string, (TcpClient Client, StreamWriter Writer)> _clients = new();
+        private enum ChatModeType { Undecided, Group, Direct }
+        private sealed class ClientMode
+        {
+            public ChatModeType Mode { get; set; } = ChatModeType.Undecided;
+            public string? TargetUser { get; set; }
+        }
+        private readonly ConcurrentDictionary<string, ClientMode> _clientModes = new();
 
         public ChatServer(int port = 6464)
         {
@@ -45,6 +52,10 @@ namespace Server
 
                 Console.WriteLine($"{userName} connected.");
                 await BroadcastMessageAsync($"{userName} has joined the chat.", isSystem: true);
+
+                // Initialize mode as undecided and prompt user for choice
+                _clientModes[userName] = new ClientMode { Mode = ChatModeType.Undecided };
+                await SendToUserAsync(userName, "Choose chat mode: type 'group' to enter group chat, or type a username (or @username) to start a direct chat.", isSystem: true);
 
                 // Process incoming messages and broadcast them
                 await ProcessClientMessagesAsync(userName, reader);
@@ -87,8 +98,121 @@ namespace Server
                 var message = JsonSerializer.Deserialize<Message>(line);
                 if (message == null) continue;
 
-                // Always broadcast incoming messages; no commands or private messages
-                await BroadcastMessageAsync(message.Content, userName);
+                var mode = _clientModes.GetOrAdd(userName, _ => new ClientMode());
+
+                if (mode.Mode == ChatModeType.Undecided)
+                {
+                    var selection = (message.Content ?? string.Empty).Trim();
+                    if (string.Equals(selection, "group", StringComparison.OrdinalIgnoreCase) || selection == "1" || selection.Equals("/group", StringComparison.OrdinalIgnoreCase))
+                    {
+                        mode.Mode = ChatModeType.Group;
+                        mode.TargetUser = null;
+                        await SendToUserAsync(userName, "You are now in the group chat. Start typing to message everyone.", isSystem: true);
+                        continue;
+                    }
+
+                    string target = selection.StartsWith("@") ? selection[1..] : selection;
+                    if (!string.IsNullOrWhiteSpace(target))
+                    {
+                        mode.Mode = ChatModeType.Direct;
+                        mode.TargetUser = target;
+
+                        if (_clients.ContainsKey(target))
+                        {
+                            await SendToUserAsync(userName, $"Direct chat with '{target}' selected. Your messages will be sent privately.", isSystem: true);
+                        }
+                        else
+                        {
+                            await SendToUserAsync(userName, $"Direct chat selected, but user '{target}' is not online yet. Messages will be delivered only when they are connected.", isSystem: true);
+                        }
+                        continue;
+                    }
+
+                    await SendToUserAsync(userName, "Invalid selection. Type 'group' or a username (or @username).", isSystem: true);
+                    continue;
+                }
+
+                var input = (message.Content ?? string.Empty).Trim();
+                if (string.Equals(input, "/group", StringComparison.OrdinalIgnoreCase))
+                {
+                    mode.Mode = ChatModeType.Group;
+                    mode.TargetUser = null;
+                    await SendToUserAsync(userName, "Switched to GROUP chat. Your messages go to everyone. Type '@username' to switch to a direct chat, or '/dm username'. Type '@group' or '/group' anytime to return here.", isSystem: true);
+                    continue;
+                }
+                if (input.StartsWith("/dm ", StringComparison.OrdinalIgnoreCase))
+                {
+                    var parts = input.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
+                    if (parts.Length == 2)
+                    {
+                        mode.Mode = ChatModeType.Direct;
+                        mode.TargetUser = parts[1].TrimStart('@');
+                        await SendToUserAsync(userName, $"Switched to DIRECT chat with '{mode.TargetUser}'. Only you two will see messages. Type '@group' or '/group' to go back to group chat. You can also switch to someone else by typing '@otherUser' or '/dm otherUser'.", isSystem: true);
+                        continue;
+                    }
+                }
+
+                if (string.Equals(input, "@group", StringComparison.OrdinalIgnoreCase))
+                {
+                    mode.Mode = ChatModeType.Group;
+                    mode.TargetUser = null;
+                    await SendToUserAsync(userName, "Switched to GROUP chat. Your messages go to everyone. Type '@username' to switch to a direct chat, or '/dm username'.", isSystem: true);
+                    continue;
+                }
+
+                if (mode.Mode == ChatModeType.Group && input.StartsWith("@") && input.Length > 1 && !input.Contains(' '))
+                {
+                    var targetFromAt = input[1..];
+                    if (!string.IsNullOrWhiteSpace(targetFromAt))
+                    {
+                        mode.Mode = ChatModeType.Direct;
+                        mode.TargetUser = targetFromAt;
+                        if (_clients.ContainsKey(targetFromAt))
+                        {
+                            await SendToUserAsync(userName, $"Switched to DIRECT chat with '{targetFromAt}'. Type '@group' or '/group' to return to group chat.", isSystem: true);
+                        }
+                        else
+                        {
+                            await SendToUserAsync(userName, $"Switched to DIRECT chat with '{targetFromAt}', but they are not online. Messages will only be delivered when they are connected. Type '@group' or '/group' to go back.", isSystem: true);
+                        }
+                        continue;
+                    }
+                }
+
+                if (mode.Mode == ChatModeType.Direct && input.StartsWith("@") && input.Length > 1 && !input.Contains(' '))
+                {
+                    var targetFromAt = input[1..];
+                    if (!string.Equals(targetFromAt, "group", StringComparison.OrdinalIgnoreCase))
+                    {
+                        mode.Mode = ChatModeType.Direct;
+                        mode.TargetUser = targetFromAt;
+                        if (_clients.ContainsKey(targetFromAt))
+                        {
+                            await SendToUserAsync(userName, $"Switched to DIRECT chat with '{targetFromAt}'. Type '@group' or '/group' to return to group chat.", isSystem: true);
+                        }
+                        else
+                        {
+                            await SendToUserAsync(userName, $"Switched to DIRECT chat with '{targetFromAt}', but they are not online. Messages will only be delivered when they are connected. Type '@group' or '/group' to go back.", isSystem: true);
+                        }
+                        continue;
+                    }
+                }
+
+                if (mode.Mode == ChatModeType.Group)
+                {
+                    await BroadcastMessageAsync(message.Content, userName);
+                }
+                else if (mode.Mode == ChatModeType.Direct)
+                {
+                    var targetUser = mode.TargetUser;
+                    if (string.IsNullOrWhiteSpace(targetUser))
+                    {
+                        await SendToUserAsync(userName, "No target user set. Type '/group' or '/dm username'.", isSystem: true);
+                        continue;
+                    }
+
+                    await SendPrivateMessageAsync(userName, targetUser, message.Content);
+                }
             }
         }
 
@@ -97,6 +221,7 @@ namespace Server
             if (userName != null)
             {
                 _clients.TryRemove(userName, out _);
+                _clientModes.TryRemove(userName, out _);
                 await BroadcastMessageAsync($"{userName} has left the chat.", isSystem: true);
             }
             client.Close();
@@ -127,6 +252,56 @@ namespace Server
 
             // Wait for all messages to be sent
             await Task.WhenAll(tasks);
+        }
+
+        private async Task SendToUserAsync(string userName, string message, bool isSystem = false)
+        {
+            if (_clients.TryGetValue(userName, out var tuple))
+            {
+                try
+                {
+                    await tuple.Writer.WriteLineAsync(JsonSerializer.Serialize(new Message
+                    {
+                        Content = message,
+                        IsSystem = isSystem
+                    }));
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"Error sending message to {userName}: {ex.Message}");
+                }
+            }
+        }
+
+        private async Task SendPrivateMessageAsync(string sender, string targetUser, string message)
+        {
+            var formattedForTarget = $"{sender} → you: {message}";
+            var formattedForSender = $"you → {targetUser}: {message}";
+
+            // Send to target if online
+            if (_clients.TryGetValue(targetUser, out var targetTuple))
+            {
+                try
+                {
+                    await targetTuple.Writer.WriteLineAsync(JsonSerializer.Serialize(new Message
+                    {
+                        Content = formattedForTarget,
+                        TargetUser = sender,
+                        IsSystem = false,
+                        Sender = sender
+                    }));
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"Error sending private message to {targetUser}: {ex.Message}");
+                }
+            }
+            else
+            {
+                await SendToUserAsync(sender, $"User '{targetUser}' is not online.", isSystem: true);
+            }
+
+            await SendToUserAsync(sender, formattedForSender, isSystem: false);
         }
     }
 }
