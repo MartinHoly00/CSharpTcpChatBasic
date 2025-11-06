@@ -1,0 +1,37 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.14.36623.8 d17.14
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Client", "Client\Client.csproj", "{63A8B217-9EB3-42D1-B2C6-618F79046E0B}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Server", "Server\Server.csproj", "{E8768A0C-19F8-4155-B2E1-A2CC145A508D}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Common", "Common\Common.csproj", "{A811623D-EEE4-46D3-AE8F-54DAD993696E}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{63A8B217-9EB3-42D1-B2C6-618F79046E0B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{63A8B217-9EB3-42D1-B2C6-618F79046E0B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{63A8B217-9EB3-42D1-B2C6-618F79046E0B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{63A8B217-9EB3-42D1-B2C6-618F79046E0B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E8768A0C-19F8-4155-B2E1-A2CC145A508D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E8768A0C-19F8-4155-B2E1-A2CC145A508D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E8768A0C-19F8-4155-B2E1-A2CC145A508D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E8768A0C-19F8-4155-B2E1-A2CC145A508D}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A811623D-EEE4-46D3-AE8F-54DAD993696E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A811623D-EEE4-46D3-AE8F-54DAD993696E}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A811623D-EEE4-46D3-AE8F-54DAD993696E}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A811623D-EEE4-46D3-AE8F-54DAD993696E}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {D077052F-3429-47C4-964A-29BFA0630FEA}
+	EndGlobalSection
+EndGlobal
